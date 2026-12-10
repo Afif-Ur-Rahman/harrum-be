@@ -37,10 +37,10 @@ router.post("/", authMiddleware, requirePermission("stocks"), multipleUploadHelp
 router.put(
   "/:id",
   authMiddleware,
-  requirePermission("stocks"),
+  requirePermission("products"),
   optionalMultipleUploadHelper,
   updateProduct,
 );
-router.delete("/:id", authMiddleware, requirePermission("stocks"), deleteProduct);
+router.delete("/:id", authMiddleware, requirePermission("products"), deleteProduct);
 
 export { router as productRoutes };
