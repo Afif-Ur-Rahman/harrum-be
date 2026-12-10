@@ -27,3 +27,10 @@ export const ADMIN_USERS = {
     TYPE: "owner",
   },
 };
+
+export const AWS = {
+  REGION: process.env.AWS_REGION || "us-east-1",
+  ACCESSKEYID: process.env.AWS_ACCESSKEYID || "",
+  SECRETACCESSKEY: process.env.AWS_SECRETACCESSKEY || "",
+  BUCKET_NAME: process.env.AWS_BUCKET_NAME || "",
+};
