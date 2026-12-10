@@ -9,9 +9,10 @@ const router = Router();
 
 router.post("/", catchAsync(createLead));
 
+router.use(authMiddleware);
 router.use(requirePermission("leads"));
 
-router.get("/", authMiddleware, catchAsync(getLeads));
-router.put("/:id", authMiddleware, catchAsync(updateLead));
+router.get("/", catchAsync(getLeads));
+router.put("/:id", catchAsync(updateLead));
 
 export { router as leadsRoutes };
