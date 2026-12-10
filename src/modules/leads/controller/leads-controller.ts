@@ -25,24 +25,19 @@ export const getLeads = async (_req: Request, res: Response) => {
 
 export const createLead = async (req: Request, res: Response) => {
   try {
-    const { email, name, phone, message } = req.body;
+    const { name, phone, message } = req.body;
 
-    const lead = await Lead.create({ email, name, phone, message });
+    const lead = await Lead.create({ name, phone, message });
 
-    const mailInfo = {
-      to: "theconqueror.office@gmail.com",
-      subject: `New Lead: ${name}`,
-      html: leadTemplate({
-        name,
-        email,
-        phone,
-        message,
-      }),
-    };
+    // const mailInfo = {
+    //   to: "afifurrahman444@gmail.com",
+    //   subject: `New Lead: ${name}`,
+    //   html: leadTemplate({ name, phone, message }),
+    // };
 
-    if (lead) {
-      sendEmail(mailInfo).catch((err) => console.error("Failed to send receipt email:", err));
-    }
+    // if (lead) {
+    //   sendEmail(mailInfo).catch((err) => console.error("Failed to send lead email:", err));
+    // }
 
     return res.status(statusCodes.CREATED).json({
       success: true,
@@ -52,7 +47,7 @@ export const createLead = async (req: Request, res: Response) => {
     if (error.code === 11000) {
       return res.status(statusCodes.CONFLICT).json({
         success: false,
-        message: "You have alreay submitted a message. We will contact you shortly.",
+        message: "This phone number has already submitted a message. We will contact you shortly.",
       });
     }
 

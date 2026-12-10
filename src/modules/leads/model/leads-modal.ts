@@ -1,7 +1,6 @@
 import mongoose, { Document, Model } from "mongoose";
 
 export interface ILead extends Document {
-  email: string;
   name: string;
   phone: string;
   message: string;
@@ -12,24 +11,21 @@ type LeadModel = Model<ILead, object>;
 
 const leadSchema = new mongoose.Schema<ILead, LeadModel>(
   {
-    email: {
-      type: String,
-      required: [true, "Email is required"],
-      unique: true,
-      lowercase: true,
-      trim: true,
-    },
     name: {
       type: String,
       required: [true, "Name is required"],
+      trim: true,
     },
     phone: {
       type: String,
       required: [true, "Phone is required"],
+      unique: true,
+      trim: true,
     },
     message: {
       type: String,
       required: [true, "Message is required"],
+      trim: true,
     },
     isContacted: {
       type: Boolean,
