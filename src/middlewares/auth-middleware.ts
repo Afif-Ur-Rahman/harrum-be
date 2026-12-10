@@ -42,3 +42,30 @@ export const authMiddleware = async (
     });
   }
 };
+
+export const optionalAuthMiddleware = async (
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const token = req.header("Authorization")?.replace("Bearer ", "");
+
+    if (token) {
+      const decoded = jwt.verify(token, JWT_SECRET as string) as JwtPayload;
+
+      let user = null;
+      if (decoded.accountType === "owner") {
+        user = await User.findById(decoded.id).select("-password");
+      } else if (decoded.accountType === "salesman" || decoded.accountType === "accountant") {
+        user = await Employee.findById(decoded.id).select("-password -tempPassword");
+      }
+
+      if (user) req.user = user as IUser | IEmployee;
+    }
+  } catch {
+    // Invalid or expired token: treat the request as anonymous
+  }
+
+  next();
+};
