@@ -16,7 +16,7 @@ export const PRODUCT_PRICE_TYPES = ["purchase", "wholesale", "sale", "custom"] a
 export type CollectionSeason = (typeof COLLECTION_SEASONS)[number];
 
 export type ProductColors = {
-  colorId?: mongoose.Types.ObjectId;
+  color?: mongoose.Types.ObjectId;
   media: string;
 };
 
@@ -45,7 +45,7 @@ type ProductModel = Model<IProduct>;
 
 const productColorSchema = new mongoose.Schema<ProductColors>(
   {
-    colorId: {
+    color: {
       type: mongoose.Schema.Types.ObjectId,
     },
     media: {

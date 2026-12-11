@@ -16,13 +16,13 @@ import {
 } from "../controllers";
 
 const multipleUploadHelper = uploadMiddleware({
-  destinationPath: "uploads/market",
+  destinationPath: "uploads/products",
   propertyName: "media",
   isMultiple: true,
 });
 
 const optionalMultipleUploadHelper = uploadMiddleware({
-  destinationPath: "uploads/market",
+  destinationPath: "uploads/products",
   propertyName: "media",
   isMultiple: true,
   isOptional: true,

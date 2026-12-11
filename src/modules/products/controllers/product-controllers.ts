@@ -15,6 +15,9 @@ const slugify = (value: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
+const toBoolean = (value: unknown, fallback = false) =>
+  value === undefined ? fallback : value === true || value === "true";
+
 const generateUniqueSlug = async (title: string) => {
   const base = slugify(title) || "product";
   let slug = base;
@@ -66,7 +69,7 @@ const validateMediaAndColors = (
   const normalized: ProductColors[] = [];
 
   for (const color of colors) {
-    const colorId = color?.colorId ? String(color.colorId) : "";
+    const colorId = color?.color ? String(color.color) : "";
     const colorMedia = typeof color?.media === "string" ? color.media.trim() : "";
 
     if (!colorId || !mongoose.Types.ObjectId.isValid(colorId)) {
@@ -86,7 +89,7 @@ const validateMediaAndColors = (
     }
 
     seen.add(colorId);
-    normalized.push({ colorId: new mongoose.Types.ObjectId(colorId), media: colorMedia });
+    normalized.push({ color: new mongoose.Types.ObjectId(colorId), media: colorMedia });
   }
 
   return { colors: normalized };
@@ -245,7 +248,18 @@ export const createProduct = catchAsync(async (req: Request, res: Response) => {
       finalPrice = getStockUnitPrice(stock, priceType);
     }
 
-    const result = validateMediaAndColors(stock, media, colors);
+    const uploaded = ([] as string[]).concat(media ?? []);
+
+    const result = validateMediaAndColors(
+      stock,
+      uploaded[0],
+      Array.isArray(colors)
+        ? colors.map((color: { colorId?: string }, index: number) => ({
+            color: color?.colorId,
+            media: uploaded[index],
+          }))
+        : colors,
+    );
 
     if (result.error) {
       return res.status(statusCodes.BAD_REQUEST).json({ message: result.error });
@@ -265,9 +279,9 @@ export const createProduct = catchAsync(async (req: Request, res: Response) => {
       colors: result.colors,
       collections,
       category,
-      extraCutting: Boolean(extraCutting),
+      extraCutting: toBoolean(extraCutting),
       careInstructions: normalizeCareInstructions(careInstructions),
-      isAvailable: isAvailable === undefined ? true : Boolean(isAvailable),
+      isAvailable: toBoolean(isAvailable, true),
       createdBy,
       createdByType,
     });
@@ -381,11 +395,11 @@ export const updateProduct = catchAsync(async (req: Request, res: Response) => {
     if (description !== undefined) product.description = description;
     if (size !== undefined) product.size = size;
     if (category !== undefined) product.category = category;
-    if (extraCutting !== undefined) product.extraCutting = Boolean(extraCutting);
+    if (extraCutting !== undefined) product.extraCutting = toBoolean(extraCutting);
     if (careInstructions !== undefined) {
       product.careInstructions = normalizeCareInstructions(careInstructions);
     }
-    if (isAvailable !== undefined) product.isAvailable = Boolean(isAvailable);
+    if (isAvailable !== undefined) product.isAvailable = toBoolean(isAvailable, true);
 
     await product.save();
 
