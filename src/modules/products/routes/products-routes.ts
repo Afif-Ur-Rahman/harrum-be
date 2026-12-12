@@ -12,6 +12,7 @@ import {
   deleteProduct,
   getProductBySlug,
   getProducts,
+  toggleProductAvailability,
   updateProduct,
 } from "../controllers";
 
@@ -40,6 +41,12 @@ router.put(
   requirePermission("products"),
   optionalMultipleUploadHelper,
   updateProduct,
+);
+router.patch(
+  "/:id/availability",
+  authMiddleware,
+  requirePermission("products"),
+  toggleProductAvailability,
 );
 router.delete("/:id", authMiddleware, requirePermission("products"), deleteProduct);
 

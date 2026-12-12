@@ -31,7 +31,11 @@ const corsOptions = {
 app.set("trust proxy", 1);
 
 // Middleware
-app.use(helmet());
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  }),
+);
 app.use(compression());
 app.use(cors(corsOptions));
 app.use(express.urlencoded({ extended: false }));

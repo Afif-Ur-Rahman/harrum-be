@@ -402,6 +402,7 @@ export const updateProduct = catchAsync(async (req: Request, res: Response) => {
     if (isAvailable !== undefined) product.isAvailable = toBoolean(isAvailable, true);
 
     await product.save();
+    await product.populate("stock", "name brand type size");
 
     return res.status(statusCodes.OK).json({
       message: "Product updated successfully",
@@ -433,6 +434,36 @@ export const deleteProduct = catchAsync(async (req: Request, res: Response) => {
   } catch (error: any) {
     return res.status(statusCodes.INTERNAL_SERVER_ERROR).json({
       message: error.message || "Failed to delete product",
+      error,
+    });
+  }
+});
+
+export const toggleProductAvailability = catchAsync(async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id as string)) {
+      return res.status(statusCodes.BAD_REQUEST).json({ message: "Invalid product id" });
+    }
+
+    const product = await Product.findById(id);
+
+    if (!product) {
+      return res.status(statusCodes.NOT_FOUND).json({ message: "Product not found" });
+    }
+
+    product.isAvailable = !product.isAvailable;
+    await product.save();
+    await product.populate("stock", "name brand type size");
+
+    return res.status(statusCodes.OK).json({
+      message: product.isAvailable ? "Product is now available" : "Product is now hidden",
+      data: product,
+    });
+  } catch (error: any) {
+    return res.status(statusCodes.INTERNAL_SERVER_ERROR).json({
+      message: error.message || "Failed to update availability",
       error,
     });
   }
