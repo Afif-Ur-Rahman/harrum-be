@@ -40,11 +40,6 @@ const getStockUnitPrice = (
   return stock.salePrice;
 };
 
-/**
- * Validates the media / colors combination against the stock type.
- * - Types without colors (perfume, body_spray, accessories) need a single `media`.
- * - Every other type needs at least one color, and each colorId must exist in the stock.
- */
 const validateMediaAndColors = (
   stock: { type: string; variants: { _id?: mongoose.Types.ObjectId }[] },
   media: unknown,
@@ -98,6 +93,38 @@ const validateMediaAndColors = (
 const normalizeCareInstructions = (value: unknown) =>
   Array.isArray(value) ? value.map((item) => String(item).trim()).filter(Boolean) : [];
 
+type ProductColorResponse = {
+  _id?: mongoose.Types.ObjectId;
+  color: string;
+  quantity: number;
+  media: string;
+};
+
+const serializeProductColors = (product: any): any => {
+  const obj = typeof product?.toObject === "function" ? product.toObject() : product;
+  const variants: { _id: mongoose.Types.ObjectId; color: string; quantity: number }[] =
+    obj?.stock?.variants ?? [];
+
+  const variantMap = new Map(variants.map((variant) => [String(variant._id), variant]));
+
+  obj.colors = ((obj.colors ?? []) as ProductColors[]).map((entry): ProductColorResponse => {
+    const variant = variantMap.get(String(entry.color));
+    return {
+      _id: variant?._id ?? entry.color,
+      color: variant?.color ?? "",
+      quantity: variant?.quantity ?? 0,
+      media: entry.media,
+    };
+  });
+
+  // Variants are only needed to resolve colors — keep the public payload clean
+  if (obj.stock && typeof obj.stock === "object") {
+    delete obj.stock.variants;
+  }
+
+  return obj;
+};
+
 export const getProducts = catchAsync(async (req: Request, res: Response) => {
   try {
     const page = Math.max(Number(req.query.page) || 1, 1);
@@ -130,14 +157,14 @@ export const getProducts = catchAsync(async (req: Request, res: Response) => {
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
-        .populate("stock", "name brand type size"),
+        .populate("stock", "name brand type size variants"),
       Product.countDocuments(filter),
     ]);
 
     return res.status(statusCodes.OK).json({
       message: "Products fetched successfully",
       data: {
-        products,
+        products: products.map(serializeProductColors),
         total,
         page,
         totalPages: Math.ceil(total / limit) || 1,
@@ -159,7 +186,10 @@ export const getProductBySlug = catchAsync(async (req: Request, res: Response) =
 
     if (!req.user) filter.isAvailable = true;
 
-    const product = await Product.findOne(filter).populate("stock", "name brand type size");
+    const product = await Product.findOne(filter).populate(
+      "stock",
+      "name brand type size variants",
+    );
 
     if (!product) {
       return res.status(statusCodes.NOT_FOUND).json({ message: "Product not found" });
@@ -167,7 +197,7 @@ export const getProductBySlug = catchAsync(async (req: Request, res: Response) =
 
     return res.status(statusCodes.OK).json({
       message: "Product fetched successfully",
-      data: product,
+      data: serializeProductColors(product),
     });
   } catch (error: any) {
     return res.status(statusCodes.INTERNAL_SERVER_ERROR).json({
@@ -402,11 +432,11 @@ export const updateProduct = catchAsync(async (req: Request, res: Response) => {
     if (isAvailable !== undefined) product.isAvailable = toBoolean(isAvailable, true);
 
     await product.save();
-    await product.populate("stock", "name brand type size");
+    await product.populate("stock", "name brand type size variants");
 
     return res.status(statusCodes.OK).json({
       message: "Product updated successfully",
-      data: product,
+      data: serializeProductColors(product),
     });
   } catch (error: any) {
     return res.status(statusCodes.BAD_REQUEST).json({
@@ -455,11 +485,11 @@ export const toggleProductAvailability = catchAsync(async (req: Request, res: Re
 
     product.isAvailable = !product.isAvailable;
     await product.save();
-    await product.populate("stock", "name brand type size");
+    await product.populate("stock", "name brand type size variants");
 
     return res.status(statusCodes.OK).json({
       message: product.isAvailable ? "Product is now available" : "Product is now hidden",
-      data: product,
+      data: serializeProductColors(product),
     });
   } catch (error: any) {
     return res.status(statusCodes.INTERNAL_SERVER_ERROR).json({
