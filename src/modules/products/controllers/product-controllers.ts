@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import { statusCodes } from "@/constants";
 import { NO_COLOR_VARIANT_TYPES, Stock } from "@/modules/stock";
 import { catchAsync } from "@/utils";
+import fileHelper from "@/utils/file-helper";
 
 import { COLLECTION_SEASONS, PRODUCT_PRICE_TYPES, Product, ProductColors } from "../model";
 
@@ -335,18 +336,29 @@ export const createProduct = catchAsync(async (req: Request, res: Response) => {
 });
 
 export const updateProduct = catchAsync(async (req: Request, res: Response) => {
+  const uploaded = ([] as string[]).concat(req.body?.media ?? []);
+  const replaced: string[] = [];
+  let saved = false;
+
+  const discardUploads = async () => {
+    if (!saved && uploaded.length) await fileHelper.deleteMultipleFiles(uploaded);
+  };
+
+  const reject = async (status: number, message: string) => {
+    await discardUploads();
+    return res.status(status).json({ message });
+  };
+
   try {
     const { id } = req.params;
 
     if (!mongoose.Types.ObjectId.isValid(id as string)) {
-      return res.status(statusCodes.BAD_REQUEST).json({ message: "Invalid product id" });
+      return reject(statusCodes.BAD_REQUEST, "Invalid product id");
     }
 
     const product = await Product.findById(id);
 
-    if (!product) {
-      return res.status(statusCodes.NOT_FOUND).json({ message: "Product not found" });
-    }
+    if (!product) return reject(statusCodes.NOT_FOUND, "Product not found");
 
     const {
       title,
@@ -354,7 +366,6 @@ export const updateProduct = catchAsync(async (req: Request, res: Response) => {
       priceType,
       price,
       size,
-      media,
       colors,
       collections,
       category,
@@ -363,18 +374,16 @@ export const updateProduct = catchAsync(async (req: Request, res: Response) => {
       isAvailable,
     } = req.body;
 
-    // The linked stock cannot be changed; create a new product instead
     const stock = await Stock.findById(product.stock);
 
-    if (!stock) {
-      return res.status(statusCodes.NOT_FOUND).json({ message: "Linked stock not found" });
-    }
+    if (!stock) return reject(statusCodes.NOT_FOUND, "Linked stock not found");
 
     if (collections !== undefined) {
       if (!COLLECTION_SEASONS.includes(collections)) {
-        return res.status(statusCodes.BAD_REQUEST).json({
-          message: `Invalid collection. Allowed collections are: ${COLLECTION_SEASONS.join(", ")}`,
-        });
+        return reject(
+          statusCodes.BAD_REQUEST,
+          `Invalid collection. Allowed collections are: ${COLLECTION_SEASONS.join(", ")}`,
+        );
       }
       product.collections = collections;
     }
@@ -383,18 +392,17 @@ export const updateProduct = catchAsync(async (req: Request, res: Response) => {
       const nextPriceType = priceType ?? product.priceType;
 
       if (!PRODUCT_PRICE_TYPES.includes(nextPriceType)) {
-        return res.status(statusCodes.BAD_REQUEST).json({
-          message: `Invalid price type. Allowed types are: ${PRODUCT_PRICE_TYPES.join(", ")}`,
-        });
+        return reject(
+          statusCodes.BAD_REQUEST,
+          `Invalid price type. Allowed types are: ${PRODUCT_PRICE_TYPES.join(", ")}`,
+        );
       }
 
       if (nextPriceType === "custom") {
         const customPrice = Number(price ?? product.price);
 
         if (isNaN(customPrice) || customPrice < 0) {
-          return res.status(statusCodes.BAD_REQUEST).json({
-            message: "A valid price is required for custom price type",
-          });
+          return reject(statusCodes.BAD_REQUEST, "A valid price is required for custom price type");
         }
 
         product.price = customPrice;
@@ -405,22 +413,47 @@ export const updateProduct = catchAsync(async (req: Request, res: Response) => {
       product.priceType = nextPriceType;
     }
 
-    if (media !== undefined || colors !== undefined) {
-      const result = validateMediaAndColors(
-        stock,
-        media !== undefined ? media : product.media,
-        colors !== undefined ? colors : product.colors,
-      );
+    // ── Images ────────────────────────────────────────────────────────────
+    if (uploaded.length > 0) {
+      if (NO_COLOR_VARIANT_TYPES.includes(stock.type)) {
+        if (uploaded.length > 1) {
+          return reject(statusCodes.BAD_REQUEST, "Only one image is allowed for this product");
+        }
 
-      if (result.error) {
-        return res.status(statusCodes.BAD_REQUEST).json({ message: result.error });
+        if (product.media) replaced.push(product.media);
+        product.media = uploaded[0];
+      } else {
+        const updates: { colorId?: string }[] = Array.isArray(colors) ? colors : [];
+
+        if (updates.length !== uploaded.length) {
+          return reject(statusCodes.BAD_REQUEST, "Every uploaded image needs a matching colorId");
+        }
+
+        const seen = new Set<string>();
+
+        for (let index = 0; index < updates.length; index++) {
+          const colorId = updates[index]?.colorId ? String(updates[index].colorId) : "";
+          const entry = product.colors?.find((item) => String(item.color) === colorId);
+
+          if (!entry) {
+            return reject(
+              statusCodes.BAD_REQUEST,
+              "One or more colors do not belong to this product",
+            );
+          }
+
+          if (seen.has(colorId)) {
+            return reject(statusCodes.BAD_REQUEST, "Duplicate colors are not allowed");
+          }
+
+          seen.add(colorId);
+
+          if (entry.media) replaced.push(entry.media);
+          entry.media = uploaded[index];
+        }
       }
-
-      product.media = result.media;
-      product.colors = result.colors;
     }
 
-    // Slug is intentionally left unchanged so existing links keep working
     if (title !== undefined) product.title = title;
     if (description !== undefined) product.description = description;
     if (size !== undefined) product.size = size;
@@ -432,6 +465,10 @@ export const updateProduct = catchAsync(async (req: Request, res: Response) => {
     if (isAvailable !== undefined) product.isAvailable = toBoolean(isAvailable, true);
 
     await product.save();
+    saved = true;
+
+    if (replaced.length > 0) await fileHelper.deleteMultipleFiles(replaced);
+
     await product.populate("stock", "name brand type size variants");
 
     return res.status(statusCodes.OK).json({
@@ -439,6 +476,8 @@ export const updateProduct = catchAsync(async (req: Request, res: Response) => {
       data: serializeProductColors(product),
     });
   } catch (error: any) {
+    await discardUploads();
+
     return res.status(statusCodes.BAD_REQUEST).json({
       message: error.message || "Failed to update product",
       error,
@@ -459,6 +498,12 @@ export const deleteProduct = catchAsync(async (req: Request, res: Response) => {
     if (!product) {
       return res.status(statusCodes.NOT_FOUND).json({ message: "Product not found" });
     }
+
+    const images = [product.media, ...(product.colors ?? []).map((color) => color.media)].filter(
+      (url): url is string => typeof url === "string" && url.trim().length > 0,
+    );
+
+    if (images.length > 0) await fileHelper.deleteMultipleFiles(images);
 
     return res.status(statusCodes.OK).json({ message: "Product deleted successfully" });
   } catch (error: any) {
