@@ -10,6 +10,7 @@ export const PERMISSION_PAGES = [
   "employees",
   "products",
   "leads",
+  "reviews",
 ] as const;
 
 export interface PagePermission {

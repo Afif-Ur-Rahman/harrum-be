@@ -16,6 +16,7 @@ import {
   permissionRoutes,
   productRoutes,
   leadsRoutes,
+  reviewRoutes,
 } from "@/modules";
 import { authRoutes } from "@/modules/auth/routes";
 import { settingRoutes } from "@/modules/setting/routes";
@@ -55,5 +56,7 @@ router.use("/api/expenses", expenseRoutes);
 router.use("/api/products", productRoutes);
 
 router.use("/api/leads", leadsRoutes);
+
+router.use("/api/reviews", reviewRoutes);
 
 export { router as routes };

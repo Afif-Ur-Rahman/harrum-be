@@ -11,3 +11,4 @@ export * from "./dashboard";
 export * from "./permissions";
 export * from "./products";
 export * from "./leads";
+export * from "./reviews";
