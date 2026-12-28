@@ -11,6 +11,7 @@ export interface IReviewReply {
 }
 
 export interface IReview extends Document {
+  product: mongoose.Types.ObjectId;
   name: string;
   isAnonymous: boolean;
   stars: number;
@@ -38,6 +39,7 @@ const replySchema = new mongoose.Schema<IReviewReply>(
 
 const reviewSchema = new mongoose.Schema<IReview, ReviewModel>(
   {
+    product: { type: mongoose.Schema.Types.ObjectId, ref: "Product" },
     name: { type: String, required: true, trim: true, maxlength: 60 },
     isAnonymous: { type: Boolean, default: false },
     stars: {
@@ -59,5 +61,6 @@ const reviewSchema = new mongoose.Schema<IReview, ReviewModel>(
 
 reviewSchema.index({ createdAt: -1 });
 reviewSchema.index({ stars: 1 });
+reviewSchema.index({ product: 1, createdAt: -1 });
 
 export const Review = mongoose.model<IReview, ReviewModel>("Review", reviewSchema);

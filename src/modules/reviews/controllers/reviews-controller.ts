@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import mongoose from "mongoose";
 
 import { statusCodes } from "@/constants";
+import { Product } from "@/modules/products";
 import { catchAsync } from "@/utils";
 import fileHelper from "@/utils/file-helper";
 
@@ -37,7 +38,12 @@ const createReviewHandler = (source: ReviewSource) =>
     };
 
     try {
-      const { name, stars, message } = req.body;
+      const { name, stars, message, product: productId } = req.body;
+
+      if (productId) {
+        if (!mongoose.Types.ObjectId.isValid(productId)) return reject("Invalid product id");
+        if (!(await Product.exists({ _id: productId }))) return reject("Product not found");
+      }
 
       const parsedStars = parseStars(stars);
       const trimmedName = typeof name === "string" ? name.trim() : "";
@@ -89,8 +95,14 @@ export const getReviews = catchAsync(async (req: Request, res: Response) => {
     const page = Math.max(Number(req.query.page) || 1, 1);
     const limit = Math.min(Math.max(Number(req.query.limit) || 30, 1), 100);
     const stars = parseStars(req.query.stars);
+    const product = typeof req.query.product === "string" ? req.query.product : "";
 
-    const filter: Record<string, unknown> = {};
+    if (product && !mongoose.Types.ObjectId.isValid(product)) {
+      return res.status(statusCodes.BAD_REQUEST).json({ message: "Invalid product id" });
+    }
+
+    const scope = product ? { product: new mongoose.Types.ObjectId(product) } : {};
+    const filter: Record<string, unknown> = { ...scope };
     if (stars !== null) filter.stars = stars;
 
     const [reviews, total, grouped] = await Promise.all([
@@ -100,10 +112,9 @@ export const getReviews = catchAsync(async (req: Request, res: Response) => {
         .skip((page - 1) * limit)
         .limit(limit),
       Review.countDocuments(filter),
-      Review.aggregate([{ $group: { _id: "$stars", count: { $sum: 1 } } }]),
+      Review.aggregate([{ $match: scope }, { $group: { _id: "$stars", count: { $sum: 1 } } }]),
     ]);
 
-    // The summary covers every review, regardless of the active stars filter
     const breakdown: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
     let sum = 0;
     let count = 0;
