@@ -39,7 +39,11 @@ const replySchema = new mongoose.Schema<IReviewReply>(
 
 const reviewSchema = new mongoose.Schema<IReview, ReviewModel>(
   {
-    product: { type: mongoose.Schema.Types.ObjectId, ref: "Product" },
+    product: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Product",
+      required: [true, "Product is required"],
+    },
     name: { type: String, required: true, trim: true, maxlength: 60 },
     isAnonymous: { type: Boolean, default: false },
     stars: {

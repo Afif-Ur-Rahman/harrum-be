@@ -40,10 +40,9 @@ const createReviewHandler = (source: ReviewSource) =>
     try {
       const { name, stars, message, product: productId } = req.body;
 
-      if (productId) {
-        if (!mongoose.Types.ObjectId.isValid(productId)) return reject("Invalid product id");
-        if (!(await Product.exists({ _id: productId }))) return reject("Product not found");
-      }
+      if (!productId) return reject("Product is required");
+      if (!mongoose.Types.ObjectId.isValid(productId)) return reject("Invalid product id");
+      if (!(await Product.exists({ _id: productId }))) return reject("Product not found");
 
       const parsedStars = parseStars(stars);
       const trimmedName = typeof name === "string" ? name.trim() : "";
@@ -65,6 +64,7 @@ const createReviewHandler = (source: ReviewSource) =>
       const creator = getCreator(req);
 
       const review = await Review.create({
+        product: productId,
         name: isAnonymous ? await getNextAnonymousName() : trimmedName,
         isAnonymous,
         stars: parsedStars,
